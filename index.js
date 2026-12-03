@@ -67,6 +67,24 @@ app.post("/events", async (req, res) => {
   }
 });
 
+// Get All Upcoming Events API
+app.get("/events", async (req, res) => {
+  try {
+    const today = new Date().toISOString().split("T")[0];
+
+    const result = await eventsCollection
+      .find({ date: { $gte: today } })
+      .sort({ date: 1 })
+      .toArray();
+
+    res.send(result);
+  } catch (error) {
+    res.status(500).send({
+      message: "Something went wrong",
+    });
+  }
+});
+
 app.listen(port, () => {
   console.log(`Server running on port ${port}`);
 });
