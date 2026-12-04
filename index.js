@@ -82,6 +82,25 @@ app.get("/", (req, res) => {
   res.send("Hello World from TogetherWeCan!");
 });
 
+// Server Health Check API
+app.get("/health", async (req, res) => {
+  try {
+    await client.db("admin").command({ ping: 1 });
+
+    res.status(200).send({
+      status: "OK",
+      message: "TogetherWeCan server is running",
+      database: "Connected",
+    });
+  } catch (error) {
+    res.status(503).send({
+      status: "Error",
+      message: "Server or database is unavailable",
+      database: "Disconnected",
+    });
+  }
+});
+
 // Create Event API
 app.post("/events", verifyToken, async (req, res) => {
   try {
@@ -383,6 +402,7 @@ app.delete("/events/:id", verifyToken, async (req, res) => {
   }
 });
 
+// Start Server
 connectToMongoDB().then(() => {
   app.listen(port, () => {
     console.log(`Server running on port ${port}`);
