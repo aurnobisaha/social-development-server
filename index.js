@@ -191,9 +191,147 @@ app.get("/joined-events", async (req, res) => {
   }
 });
 
+// Get My Events API
+app.get("/my-events", async (req, res) => {
+  try {
+    const email = req.query.email;
+
+    if (!email) {
+      return res.status(400).send({
+        message: "Email is required",
+      });
+    }
+
+    const result = await eventsCollection
+      .find({ email: email })
+      .sort({ date: 1 })
+      .toArray();
+
+    res.send(result);
+  } catch (error) {
+    res.status(500).send({
+      message: "Something went wrong",
+    });
+  }
+});
+
+// Update Event API
+app.put("/events/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const {
+      email,
+      title,
+      description,
+      type,
+      image,
+      location,
+      date,
+    } = req.body;
+
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).send({
+        message: "Invalid event ID",
+      });
+    }
+
+    if (
+      !email ||
+      !title ||
+      !description ||
+      !type ||
+      !image ||
+      !location ||
+      !date
+    ) {
+      return res.status(400).send({
+        message: "All fields are required",
+      });
+    }
+
+    if (new Date(date) <= new Date()) {
+      return res.status(400).send({
+        message: "Event date must be in the future",
+      });
+    }
+
+    const result = await eventsCollection.updateOne(
+      {
+        _id: new ObjectId(id),
+        email: email,
+      },
+      {
+        $set: {
+          title,
+          description,
+          type,
+          image,
+          location,
+          date,
+        },
+      }
+    );
+
+    if (result.matchedCount === 0) {
+      return res.status(404).send({
+        message: "Event not found or you are not the owner",
+      });
+    }
+
+    res.send({
+      message: "Event updated successfully",
+    });
+  } catch (error) {
+    res.status(500).send({
+      message: "Something went wrong",
+    });
+  }
+});
+
+// Delete Event API
+app.delete("/events/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { email } = req.body;
+
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).send({
+        message: "Invalid event ID",
+      });
+    }
+
+    if (!email) {
+      return res.status(400).send({
+        message: "Email is required",
+      });
+    }
+
+    const result = await eventsCollection.deleteOne({
+      _id: new ObjectId(id),
+      email: email,
+    });
+
+    if (result.deletedCount === 0) {
+      return res.status(404).send({
+        message: "Event not found or you are not the owner",
+      });
+    }
+
+    res.send({
+      message: "Event deleted successfully",
+    });
+  } catch (error) {
+    res.status(500).send({
+      message: "Something went wrong",
+    });
+  }
+});
+
 app.listen(port, () => {
   console.log(`Server running on port ${port}`);
 });
 
 connectToMongoDB();
+
 
