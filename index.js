@@ -2,7 +2,7 @@
 import express from "express";
 import cors from "cors";
 import "dotenv/config";
-import { MongoClient } from "mongodb";
+import { MongoClient, ObjectId } from "mongodb";
 
 const app = express();
 const port = 8000;
@@ -11,14 +11,20 @@ app.use(cors());
 app.use(express.json());
 
 const client = new MongoClient(process.env.MONGODB_URI);
+
 let eventsCollection;
+let joinsCollection;
 
 export async function connectToMongoDB() {
   try {
     await client.connect();
+
     console.log("You successfully connected to MongoDB!");
+
     const db = client.db("social-development-platform");
+
     eventsCollection = db.collection("events");
+    joinsCollection = db.collection("joinedEvents");
 
     return client;
   } catch (err) {
@@ -26,10 +32,12 @@ export async function connectToMongoDB() {
   }
 }
 
+// Home Route
 app.get("/", (req, res) => {
   res.send("Hello World from TogetherWeCan!");
 });
 
+// Create Event API
 app.post("/events", async (req, res) => {
   try {
     const event = req.body;
@@ -85,8 +93,107 @@ app.get("/events", async (req, res) => {
   }
 });
 
+// Join Event API
+app.post("/join-events", async (req, res) => {
+  try {
+    const { eventId, email } = req.body;
+
+    if (!eventId || !email) {
+      return res.status(400).send({
+        message: "Event ID and email are required",
+      });
+    }
+
+    if (!ObjectId.isValid(eventId)) {
+      return res.status(400).send({
+        message: "Invalid event ID",
+      });
+    }
+
+    const event = await eventsCollection.findOne({
+      _id: new ObjectId(eventId),
+    });
+
+    if (!event) {
+      return res.status(404).send({
+        message: "Event not found",
+      });
+    }
+
+    const alreadyJoined = await joinsCollection.findOne({
+      eventId: new ObjectId(eventId),
+      email: email,
+    });
+
+    if (alreadyJoined) {
+      return res.status(409).send({
+        message: "You have already joined this event",
+      });
+    }
+
+    const joinInfo = {
+      eventId: new ObjectId(eventId),
+      email: email,
+      joinedAt: new Date(),
+    };
+
+    const result = await joinsCollection.insertOne(joinInfo);
+
+    res.send({
+      message: "Event joined successfully",
+      insertedId: result.insertedId,
+    });
+  } catch (error) {
+    res.status(500).send({
+      message: "Something went wrong",
+    });
+  }
+});
+
+// Get Joined Events API
+app.get("/joined-events", async (req, res) => {
+  try {
+    const email = req.query.email;
+
+    if (!email) {
+      return res.status(400).send({
+        message: "Email is required",
+      });
+    }
+
+    const joinedEvents = await joinsCollection
+      .find({ email: email })
+      .sort({ joinedAt: -1 })
+      .toArray();
+
+    const eventIds = joinedEvents.map((item) => item.eventId);
+
+    const events = await eventsCollection
+      .find({ _id: { $in: eventIds } })
+      .toArray();
+
+    const result = events.map((event) => {
+      const joinInfo = joinedEvents.find(
+        (item) => item.eventId.toString() === event._id.toString()
+      );
+
+      return {
+        ...event,
+        joinedAt: joinInfo.joinedAt,
+      };
+    });
+
+    res.send(result);
+  } catch (error) {
+    res.status(500).send({
+      message: "Something went wrong",
+    });
+  }
+});
+
 app.listen(port, () => {
   console.log(`Server running on port ${port}`);
 });
 
 connectToMongoDB();
+
